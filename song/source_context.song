@@ -1,0 +1,53 @@
+// Resolve full first-line excerpts against the same immutable source snapshot.
+private record SourceContext behavior value {
+    public readonly Location location;
+    public readonly Optional<Location> excerpt;
+
+    public constructor(Location location, Optional<Location> excerpt) {
+        this.location = clone location;
+        this.excerpt = clone excerpt;
+    }
+}
+
+private fn Outcome<SourceContext, String> source_context(
+    Location location, Sequence<SourceSnapshot> sources
+)
+{
+    if (!location.text.HasValue) { return ok(new SourceContext(location, none)); }
+
+    for SourceSnapshot snapshot in sources {
+        if (snapshot.source != location.source) { continue; }
+
+        String source = clone location.source;
+        RetainedBytes input = clone snapshot.input;
+        UInt64 range_start = clone location.start;
+        UInt64 range_end = clone location.end;
+        Location checked = switch (text_location(clone source, clone input,
+                                                  clone range_start, move range_end)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        if (checked.bytes != location.bytes) {
+            return err("source-snapshot-mismatch");
+        }
+
+        mut UInt64 start = 0;
+        for (mut UInt64 index = 0; index < range_start; index += 1) {
+            if (input[index] == 10) { start = index + 1UL; }
+        }
+        mut UInt64 end = move range_start;
+        while (end < input.Length && input[end] != 10) {
+            end = end + 1UL;
+        }
+        if (end < input.Length && end > start && input[end - 1UL] == 13) {
+            end = end - 1UL;
+        }
+
+        Optional<Location> excerpt = switch (text_location(move source, move input, move start, move end)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        return ok(new SourceContext(checked, excerpt));
+    }
+    return ok(new SourceContext(location, none));
+}

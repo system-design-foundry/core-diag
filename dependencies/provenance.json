@@ -1,0 +1,6 @@
+{
+  "schema_version": 1,
+  "repository": "https://github.com/system-design-foundry/provenance.git",
+  "revision": "093bab85568214aec27f79502c3bd9a5e8cc63ac",
+  "directory": ".toolchains/provenance"
+}

@@ -1,0 +1,14 @@
+[package]
+name = "sdf-core-diag"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "sdf-core-diag native library"
+repository = "https://github.com/system-design-foundry/core-diag"
+
+[lib]
+name = "core_diag"
+
+[dependencies]
+provenance_runtime = { package = "sdf-provenance-runtime", version = "=0.1.0" }
+provenance = { package = "sdf-provenance", version = "=0.1.0" }

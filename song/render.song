@@ -1,0 +1,74 @@
+private fn Outcome<RetainedBytes, String> utf8(String text) {
+    return switch (Core.Bytes.EncodeUtf8(clone text, 18446744073709551615UL)) {
+        case ok(value): ok(value);
+        case err: err("invalid-text");
+    };
+}
+
+private fn Outcome<String, String> decode_utf8(RetainedBytes input) {
+    return switch (Core.Bytes.DecodeUtf8(clone input, 18446744073709551615UL)) {
+        case ok(value): ok(value);
+        case err: err("invalid-text");
+    };
+}
+
+private fn RetainedBytes join(Sequence<RetainedBytes> parts) {
+    mut RetainedBytes result = bytes{};
+    for RetainedBytes part in parts {
+        result = Core.Bytes.Concat(result, clone part);
+    }
+    return result;
+}
+
+private fn RetainedBytes decimal(UInt64 value) {
+    mut UInt64 remaining = clone value;
+    mut RetainedBytes result = bytes{};
+    do {
+        UInt8 digit = (UInt8)(48UL + remaining % 10UL);
+        result = Core.Bytes.Concat(bytes{digit}, result);
+        remaining = remaining / 10UL;
+    } while (remaining > 0);
+    return result;
+}
+
+private fn UInt8 hex_digit(UInt8 digit) {
+    return digit < 10 ? (UInt8)(48 + digit) : (UInt8)(87 + digit);
+}
+
+private fn Outcome<RetainedBytes, String> quote(String text) {
+    RetainedBytes input = switch (utf8(text)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    mut RetainedBytes result = bytes{34};
+    for (mut UInt64 index = 0; index < input.Length; index += 1) {
+        UInt8 octet = input[index];
+        RetainedBytes escaped = octet < 32
+            ? bytes{92, 117, 48, 48, hex_digit((UInt8)(octet / 16)), hex_digit((UInt8)(octet % 16))}
+            : octet == 34 || octet == 92 ? bytes{92, octet} : bytes{octet};
+        result = Core.Bytes.Concat(result, escaped);
+    }
+    return ok(Core.Bytes.Concat(result, bytes{34}));
+}
+
+public fn Outcome<String, String> render_human(
+    in own DiagnosticSet diagnostics, in own Sequence<SourceSnapshot> sources
+) {
+    return switch (human_set(diagnostics, sources)) {
+        case ok(report): decode_utf8(report);
+        case err(message): err(message);
+    };
+}
+
+public fn Outcome<String, String> render_json(
+    in own DiagnosticSet diagnostics, in own Sequence<SourceSnapshot> sources
+) {
+    return switch (json_set(diagnostics, sources)) {
+        case ok(report): decode_utf8(report);
+        case err(message): err(message);
+    };
+}
+
+public fn Unit write_console(in own String text) {
+    Console.WriteLine(move text);
+}

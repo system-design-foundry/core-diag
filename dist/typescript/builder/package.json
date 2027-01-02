@@ -1,0 +1,22 @@
+{
+  "dependencies": {
+    "@sdf/provenance": "0.1.0",
+    "@sdf/provenance-runtime": "0.1.0"
+  },
+  "files": [
+    "dist"
+  ],
+  "license": "Apache-2.0",
+  "main": "dist/index.js",
+  "name": "@sdf/core-diag",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "dist/typescript/builder",
+    "type": "git",
+    "url": "git+https://github.com/system-design-foundry/core-diag.git"
+  },
+  "types": "dist/index.d.ts",
+  "version": "0.1.0"
+}

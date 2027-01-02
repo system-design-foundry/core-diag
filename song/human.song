@@ -1,0 +1,128 @@
+// Append one line after converting its text through the registered encoder.
+private fn Outcome<RetainedBytes, String> human_line(String prefix, String text) {
+    RetainedBytes marker = switch (utf8(prefix)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes content = switch (utf8(text)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    return ok(join([marker, content]));
+}
+
+private fn Outcome<RetainedBytes, String> human_location(
+    Location location, Sequence<SourceSnapshot> sources
+) {
+    SourceContext context = switch (source_context(location, sources)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes source = switch (human_line("  --> ", context.location.source)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes coordinates = context.location.text.HasValue ? {
+        Position first = clone context.location.text.Value.start;
+        <- join([bytes{58}, decimal(first.line), bytes{58}, decimal(first.column)]);
+    } : {
+        RetainedBytes prefix = switch (utf8(":bytes ")) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        <- join([prefix, decimal(context.location.start), bytes{46, 46}, decimal(context.location.end)]);
+    };
+    // LF, two spaces, a vertical bar, and a space introduce the excerpt.
+    RetainedBytes excerpt = context.excerpt.HasValue
+        ? join([bytes{10, 32, 32, 124, 32}, context.excerpt.Value.bytes])
+        : bytes{};
+    return ok(join([source, coordinates, excerpt]));
+}
+
+private fn Outcome<RetainedBytes, String> human_diagnostic(
+    Diagnostic diagnostic, Sequence<SourceSnapshot> sources
+) {
+    RetainedBytes severity = switch (utf8(diagnostic.severity)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes code = diagnostic.code.HasValue ? {
+        RetainedBytes value = switch (utf8(diagnostic.code.Value)) {
+            case ok(encoded): encoded;
+            case err(message) { return err(message); }
+        };
+        <- join([bytes{91}, value, bytes{93}]);
+    } : bytes{};
+    RetainedBytes summary = switch (human_line(": ", diagnostic.message.fallback)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    mut RetainedBytes report = join([severity, code, summary]);
+    if (diagnostic.primary.HasValue) {
+        RetainedBytes rendered = switch (human_location(diagnostic.primary.Value, sources)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        report = join([report, bytes{10}, rendered]);
+    }
+    for Label label in diagnostic.labels {
+        RetainedBytes rendered = switch (human_location(label.location, sources)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        report = join([report, bytes{10}, rendered]);
+        if (label.message.HasValue) {
+            RetainedBytes related = switch (human_line("\n  = ", label.message.Value.fallback)) {
+                case ok(value): value;
+                case err(message) { return err(message); }
+            };
+            report = join([report, related]);
+        }
+    }
+    for Message note in diagnostic.notes {
+        RetainedBytes rendered = switch (human_line("\n  = note: ", note.fallback)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        report = join([report, rendered]);
+    }
+    for SuggestedFix fix in diagnostic.fixes {
+        RetainedBytes help = switch (human_line("\n  = help: ", fix.message.fallback)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        report = join([report, help]);
+        for TextEdit edit in fix.edits {
+            RetainedBytes location = switch (human_location(edit.location, sources)) {
+                case ok(value): value;
+                case err(message) { return err(message); }
+            };
+            RetainedBytes replacement = switch (quote(edit.replacement)) {
+                case ok(value): value;
+                case err(message) { return err(message); }
+            };
+            RetainedBytes prefix = switch (utf8("\n  = replacement: ")) {
+                case ok(value): value;
+                case err(message) { return err(message); }
+            };
+            report = join([report, bytes{10}, location, prefix, replacement]);
+        }
+    }
+    return ok(report);
+}
+
+private fn Outcome<RetainedBytes, String> human_set(
+    DiagnosticSet report, Sequence<SourceSnapshot> sources
+) {
+    mut RetainedBytes result = bytes{};
+    mut Bool first = true;
+    for Diagnostic diagnostic in report.diagnostics {
+        RetainedBytes rendered = switch (human_diagnostic(diagnostic, sources)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        result = join([result, first ? bytes{} : bytes{10}, rendered]);
+        first = false;
+    }
+    return ok(result);
+}

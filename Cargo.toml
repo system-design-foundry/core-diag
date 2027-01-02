@@ -1,0 +1,20 @@
+[package]
+name = "core-diag"
+version = "0.1.0"
+edition = "2021"
+description = "Target-neutral diagnostic recipes for SDF"
+publish = false
+
+[features]
+default = []
+output = ["sdf-provenance/output"]
+
+[dependencies]
+sdf-provenance = { path = ".toolchains/provenance" }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dev-dependencies]
+sdf-provenance = { path = ".toolchains/provenance", features = ["output"] }
+serde_json = "1.0.151"

@@ -1,0 +1,208 @@
+// Wire fields follow model order. Arrays preserve order and duplicates.
+private fn RetainedBytes json_null() {
+    return bytes{110, 117, 108, 108};
+}
+
+private fn RetainedBytes json_array(Sequence<RetainedBytes> items) {
+    mut RetainedBytes result = bytes{91};
+    mut Bool first = true;
+    for RetainedBytes item in items {
+        result = join([result, first ? bytes{} : bytes{44}, item]);
+        first = false;
+    }
+    return join([result, bytes{93}]);
+}
+
+private fn Outcome<RetainedBytes, String> json_object(
+    Sequence<String> names, Sequence<RetainedBytes> values
+) {
+    mut RetainedBytes result = bytes{123};
+    for (mut UInt64 index = 0; index < names.Length; index += 1) {
+        RetainedBytes key = switch (quote(names[index])) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        result = join([result, index == 0 ? bytes{} : bytes{44}, key, bytes{58}, values[index]]);
+    }
+    return ok(join([result, bytes{125}]));
+}
+
+private fn Outcome<RetainedBytes, String> json_position(Position position) {
+    return json_object(["offset", "line", "column"],
+                       [decimal(position.offset), decimal(position.line), decimal(position.column)]);
+}
+
+private fn Outcome<RetainedBytes, String> json_range(TextRange range) {
+    RetainedBytes start = switch (json_position(range.start)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes end = switch (json_position(range.end)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    return json_object(["start", "end"], [start, end]);
+}
+
+private fn Outcome<RetainedBytes, String> json_location(
+    Location location, Sequence<SourceSnapshot> sources
+) {
+    SourceContext context = switch (source_context(location, sources)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes source = switch (quote(context.location.source)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes range = context.location.text.HasValue ? {
+        <- switch (json_range(context.location.text.Value)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+    } : json_null();
+    RetainedBytes excerpt = context.excerpt.HasValue ? {
+        String decoded = switch (decode_utf8(context.excerpt.Value.bytes)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+        <- switch (quote(decoded)) {
+            case ok(value): value;
+            case err(message) { return err(message); }
+        };
+    } : json_null();
+    return json_object(["source", "start", "end", "text", "source_line"],
+                       [source, decimal(context.location.start), decimal(context.location.end),
+                        range, excerpt]);
+}
+
+private fn Outcome<RetainedBytes, String> json_arg(MessageArg argument) {
+    RetainedBytes name = switch (quote(argument.name)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes data = switch (quote(argument.value)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    return json_object(["name", "value"], [name, data]);
+}
+
+private fn Outcome<RetainedBytes, String> json_message(Message message) {
+    RetainedBytes fallback = switch (quote(message.fallback)) {
+        case ok(value): value;
+        case err(failure) { return err(failure); }
+    };
+    RetainedBytes key = message.key.HasValue ? {
+        <- switch (quote(message.key.Value)) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    } : json_null();
+    Sequence<RetainedBytes> arguments = sequence<RetainedBytes>(message.arguments.Length, index) {
+        <- switch (json_arg(message.arguments[index])) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    };
+    return json_object(["fallback", "key", "arguments"], [fallback, key, json_array(arguments)]);
+}
+
+private fn Outcome<RetainedBytes, String> json_label(Label label, Sequence<SourceSnapshot> sources) {
+    RetainedBytes location = switch (json_location(label.location, sources)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes message = label.message.HasValue ? {
+        <- switch (json_message(label.message.Value)) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    } : json_null();
+    return json_object(["location", "message"], [location, message]);
+}
+
+private fn Outcome<RetainedBytes, String> json_edit(TextEdit edit, Sequence<SourceSnapshot> sources) {
+    RetainedBytes location = switch (json_location(edit.location, sources)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    RetainedBytes replacement = switch (quote(edit.replacement)) {
+        case ok(value): value;
+        case err(message) { return err(message); }
+    };
+    return json_object(["location", "replacement"], [location, replacement]);
+}
+
+private fn Outcome<RetainedBytes, String> json_fix(SuggestedFix fix, Sequence<SourceSnapshot> sources) {
+    RetainedBytes message = switch (json_message(fix.message)) {
+        case ok(value): value;
+        case err(failure) { return err(failure); }
+    };
+    Sequence<RetainedBytes> edits = sequence<RetainedBytes>(fix.edits.Length, index) {
+        <- switch (json_edit(fix.edits[index], sources)) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    };
+    return json_object(["message", "edits"], [message, json_array(edits)]);
+}
+
+private fn Outcome<RetainedBytes, String> json_diagnostic(
+    Diagnostic diagnostic, Sequence<SourceSnapshot> sources
+) {
+    RetainedBytes severity = switch (quote(diagnostic.severity)) {
+        case ok(value): value;
+        case err(failure) { return err(failure); }
+    };
+    RetainedBytes code = diagnostic.code.HasValue ? {
+        <- switch (quote(diagnostic.code.Value)) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    } : json_null();
+    RetainedBytes message = switch (json_message(diagnostic.message)) {
+        case ok(value): value;
+        case err(failure) { return err(failure); }
+    };
+    RetainedBytes primary = diagnostic.primary.HasValue ? {
+        <- switch (json_location(diagnostic.primary.Value, sources)) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    } : json_null();
+    Sequence<RetainedBytes> labels = sequence<RetainedBytes>(diagnostic.labels.Length, index) {
+        <- switch (json_label(diagnostic.labels[index], sources)) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    };
+    Sequence<RetainedBytes> notes = sequence<RetainedBytes>(diagnostic.notes.Length, index) {
+        <- switch (json_message(diagnostic.notes[index])) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    };
+    Sequence<RetainedBytes> fixes = sequence<RetainedBytes>(diagnostic.fixes.Length, index) {
+        <- switch (json_fix(diagnostic.fixes[index], sources)) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    };
+    return json_object(
+        ["severity", "code", "message", "primary", "labels", "notes", "fixes"],
+        [severity, code, message, primary, json_array(labels), json_array(notes), json_array(fixes)]
+    );
+}
+
+private fn Outcome<RetainedBytes, String> json_set(
+    DiagnosticSet report, Sequence<SourceSnapshot> sources
+) {
+    Sequence<RetainedBytes> diagnostics = sequence<RetainedBytes>(report.diagnostics.Length, index) {
+        <- switch (json_diagnostic(report.diagnostics[index], sources)) {
+            case ok(value): value;
+            case err(failure) { return err(failure); }
+        };
+    };
+    return json_object(["diagnostics"], [json_array(diagnostics)]);
+}

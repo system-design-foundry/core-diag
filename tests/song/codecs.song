@@ -1,0 +1,46 @@
+import Failure = Core.Bytes.TextFailure;
+
+public fn Outcome<String, UInt64> codec_round_trip(String text, UInt64 maximum) {
+    Outcome<RetainedBytes, Failure> encoded = Core.Bytes.EncodeUtf8(clone text, clone maximum);
+    RetainedBytes data = switch (encoded) {
+        case ok(value): value;
+        case err(failure) {
+            return err(switch (failure) {
+                case Failure::Limit(limit): limit.requested;
+                case Failure::InvalidUtf8(offset): offset.byte_offset;
+            });
+        }
+    };
+    return switch (Core.Bytes.DecodeUtf8(data, clone maximum)) {
+        case ok(value): ok(value);
+        case err(failure) {
+            return err(switch (failure) {
+                case Failure::Limit(limit): limit.requested;
+                case Failure::InvalidUtf8(offset): offset.byte_offset;
+            });
+        }
+    };
+}
+
+public fn Outcome<String, Sequence<UInt64>> codec_decode(RetainedBytes data, UInt64 maximum) {
+    Outcome<String, Failure> decoded = Core.Bytes.DecodeUtf8(clone data, clone maximum);
+    return switch (decoded) {
+        case ok(value): ok(value);
+        case err(failure) {
+            return err(switch (failure) {
+                case Failure::Limit(limit): [limit.requested, limit.maximum];
+                case Failure::InvalidUtf8(offset): [offset.byte_offset];
+            });
+        }
+    };
+}
+
+public fn Location unchecked_binary(String source, UInt64 offset) {
+    return new Location() {
+        source = clone source;
+        start = clone offset;
+        end = clone offset;
+        text = none;
+        bytes = bytes{};
+    };
+}

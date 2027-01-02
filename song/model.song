@@ -1,0 +1,97 @@
+// Diagnostic data preserves caller-supplied order and repeated values.
+
+public record MessageArg behavior structural {
+    public String name;
+    public String value;
+}
+
+public record Message behavior structural {
+    public String fallback;
+    public Optional<String> key;
+    public Sequence<MessageArg> arguments;
+}
+
+public record Label behavior structural {
+    public Location location;
+    public Optional<Message> message;
+}
+
+public record TextEdit behavior structural {
+    public Location location;
+    public String replacement;
+}
+
+public record SuggestedFix behavior structural {
+    public Message message;
+    public Sequence<TextEdit> edits;
+}
+
+public record Diagnostic behavior structural {
+    public String severity;
+    public Optional<String> code;
+    public Message message;
+    public Optional<Location> primary;
+    public Sequence<Label> labels;
+    public Sequence<Message> notes;
+    public Sequence<SuggestedFix> fixes;
+}
+
+public record DiagnosticSet behavior structural {
+    public Sequence<Diagnostic> diagnostics;
+}
+
+public record SourceSnapshot behavior structural {
+    public String source;
+    public RetainedBytes input;
+}
+
+// Named constructor exports match the Builder recipe's value-taking API.
+public fn MessageArg make_MessageArg(in own String name, in own String value) {
+    return new MessageArg() { name = name; value = value; };
+}
+
+public fn Message make_Message(
+    in own String fallback, in own Optional<String> key, in own Sequence<MessageArg> arguments
+) {
+    return new Message() { fallback = fallback; key = key; arguments = arguments; };
+}
+
+public fn Label make_Label(in own Location location, in own Optional<Message> message) {
+    return new Label() { location = location; message = message; };
+}
+
+public fn TextEdit make_TextEdit(in own Location location, in own String replacement) {
+    return new TextEdit() { location = location; replacement = replacement; };
+}
+
+public fn SuggestedFix make_SuggestedFix(in own Message message, in own Sequence<TextEdit> edits) {
+    return new SuggestedFix() { message = message; edits = edits; };
+}
+
+public fn Diagnostic make_Diagnostic(
+    in own String severity,
+    in own Optional<String> code,
+    in own Message message,
+    in own Optional<Location> primary,
+    in own Sequence<Label> labels,
+    in own Sequence<Message> notes,
+    in own Sequence<SuggestedFix> fixes
+) {
+    return new Diagnostic() {
+        severity = severity;
+        code = code;
+        message = message;
+        primary = primary;
+        labels = labels;
+        notes = notes;
+        fixes = fixes;
+    };
+}
+
+public fn DiagnosticSet make_DiagnosticSet(in own Sequence<Diagnostic> diagnostics) {
+    return new DiagnosticSet() { diagnostics = diagnostics; };
+}
+
+public fn SourceSnapshot make_SourceSnapshot(in own String source, in own RetainedBytes input) {
+    return new SourceSnapshot() { source = source; input = input; };
+}
