@@ -1,0 +1,14 @@
+[package]
+name = "sdf-core-diag-song"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "sdf-core-diag-song native library"
+repository = "https://github.com/system-design-foundry/core-diag"
+
+[lib]
+name = "core_diag"
+
+[dependencies]
+chirp_retained_bytes = { package = "sdf-provenance-runtime-song", version = "=0.1.0" }
+provenance = { package = "sdf-provenance-song", version = "=0.1.0" }
